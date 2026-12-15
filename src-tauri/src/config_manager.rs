@@ -196,8 +196,9 @@ impl AppConfig {
         );
 
         let default_pip_url = PIP_INDEX_URL_OPTION_AUTOMATIC.to_string();
-        let mut pip_url_options =
-            vec![ConfigValue::String(PIP_INDEX_URL_OPTION_AUTOMATIC.to_string())];
+        let mut pip_url_options = vec![ConfigValue::String(
+            PIP_INDEX_URL_OPTION_AUTOMATIC.to_string(),
+        )];
         pip_url_options.extend(
             pip_mirror::MIRROR_URLS
                 .iter()

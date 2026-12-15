@@ -9,6 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  core:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p pyappify-core
+
   check:
     runs-on: windows-latest
     steps:
@@ -26,4 +39,9 @@ jobs:
           version: 10
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --workspace
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: cargo build --locked --manifest-path src-tauri/Cargo.toml -p pyappify-builder
+      - run: python src-tauri/crates/builder/tests/smoke.py src-tauri/target/debug/pyappify-builder.exe

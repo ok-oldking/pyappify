@@ -5,10 +5,10 @@
 //! configured, the mirrors are measured in parallel and the fastest one that
 //! answers with 200 is used; Aliyun wins near-ties. The result is cached for a
 //! week in the config directory, apart from the user's own choice.
+use crate::command::new_cmd;
 use crate::emit_info;
-use crate::utils::command::new_cmd;
-use crate::utils::path::get_config_dir;
-use crate::utils::process::RemovePythonEnvsExt;
+use crate::path::get_config_dir;
+use crate::process::RemovePythonEnvsExt;
 use once_cell::sync::OnceCell;
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -185,9 +185,17 @@ fn write_cache(path: &Path, url: &str, now: u64) {
     let result = path
         .parent()
         .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|_| fs::write(path, serde_json::to_string_pretty(&cache).unwrap_or_default()));
+        .and_then(|_| {
+            fs::write(
+                path,
+                serde_json::to_string_pretty(&cache).unwrap_or_default(),
+            )
+        });
     if let Err(error) = result {
-        warn!("Could not cache the pip mirror choice at {}: {error}", path.display());
+        warn!(
+            "Could not cache the pip mirror choice at {}: {error}",
+            path.display()
+        );
     }
 }
 
@@ -204,7 +212,9 @@ pub async fn auto_url(app_name: &str) -> Option<String> {
     emit_info!(app_name, "Measuring pip mirror speed...");
     let timings = measure().await;
     for (url, time) in &timings {
-        let result = time.map_or("failed".to_string(), |time| format!("{} ms", time.as_millis()));
+        let result = time.map_or("failed".to_string(), |time| {
+            format!("{} ms", time.as_millis())
+        });
         emit_info!(app_name, "  {}: {}", url, result);
     }
     let url = pick(&timings);
@@ -234,15 +244,28 @@ mod tests {
     fn picks_aliyun_on_a_tie_and_pip_default_when_pypi_wins() {
         // Measured on a Chinese network: Aliyun and Huawei tie, Aliyun wins the tie.
         assert_eq!(
-            pick(&[(PYPI_URL, ms(720)), (ALIYUN_URL, ms(43)), (HUAWEI_URL, ms(40)), (TENCENT_URL, ms(300))]),
+            pick(&[
+                (PYPI_URL, ms(720)),
+                (ALIYUN_URL, ms(43)),
+                (HUAWEI_URL, ms(40)),
+                (TENCENT_URL, ms(300))
+            ]),
             Some(ALIYUN_URL.to_string())
         );
         assert_eq!(
-            pick(&[(PYPI_URL, ms(720)), (ALIYUN_URL, ms(500)), (HUAWEI_URL, ms(40))]),
+            pick(&[
+                (PYPI_URL, ms(720)),
+                (ALIYUN_URL, ms(500)),
+                (HUAWEI_URL, ms(40))
+            ]),
             Some(HUAWEI_URL.to_string())
         );
         assert_eq!(
-            pick(&[(PYPI_URL, ms(720)), (ALIYUN_URL, None), (HUAWEI_URL, ms(40))]),
+            pick(&[
+                (PYPI_URL, ms(720)),
+                (ALIYUN_URL, None),
+                (HUAWEI_URL, ms(40))
+            ]),
             Some(HUAWEI_URL.to_string())
         );
         assert_eq!(pick(&[(PYPI_URL, ms(50)), (ALIYUN_URL, ms(400))]), None);
@@ -268,9 +291,15 @@ mod tests {
 
     #[test]
     fn detects_index_in_pip_config_list() {
-        assert!(has_index_line("global.index-url='https://example.invalid/'\n"));
-        assert!(has_index_line(":env:.index-url='https://example.invalid/'\r\n"));
-        assert!(!has_index_line("global.timeout='60'\nglobal.extra-index-url='x'\n"));
+        assert!(has_index_line(
+            "global.index-url='https://example.invalid/'\n"
+        ));
+        assert!(has_index_line(
+            ":env:.index-url='https://example.invalid/'\r\n"
+        ));
+        assert!(!has_index_line(
+            "global.timeout='60'\nglobal.extra-index-url='x'\n"
+        ));
         assert!(!has_index_line(""));
     }
 

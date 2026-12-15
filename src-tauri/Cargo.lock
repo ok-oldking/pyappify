@@ -1294,7 +1294,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "07bbe89c50d7a535e539b8c17bc0b49bdb77747034daa8087407d655f3f7cc1d"
 dependencies = [
  "futures-core",
- "futures-sink",
 ]
 
 [[package]]
@@ -3269,15 +3268,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
- "dashmap",
- "flate2",
- "futures-util",
  "git2",
- "lazy_static",
  "once_cell",
- "rand 0.10.1",
+ "pyappify-builder",
+ "pyappify-core",
  "regex",
- "reqwest",
  "rust-i18n",
  "serde",
  "serde_json",
@@ -3285,7 +3280,6 @@ dependencies = [
  "shortcuts-rs",
  "sys-locale",
  "sysinfo",
- "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-notification",
@@ -3297,10 +3291,49 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
- "walkdir",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "pyappify-builder"
+version = "2.0.0-dev.1"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "futures-util",
+ "pyappify-core",
+ "rand 0.10.1",
+ "reqwest",
+ "sys-locale",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tracing",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "pyappify-core"
+version = "2.0.0-dev.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "dashmap",
+ "futures-util",
+ "git2",
+ "once_cell",
+ "regex",
+ "reqwest",
+ "rust-i18n",
+ "semver",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tokio",
+ "tracing",
+ "walkdir",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3528,7 +3561,6 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "encoding_rs",
- "futures-channel",
  "futures-core",
  "futures-util",
  "h2",

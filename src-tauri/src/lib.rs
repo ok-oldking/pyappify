@@ -1,15 +1,11 @@
 // src/lib.rs
 mod app;
 mod app_service;
-mod changelog;
 mod config_manager;
 mod emitter;
 mod execute_python;
-mod git;
-mod pip_mirror;
 mod python_env;
 mod runas;
-mod submodule;
 mod utils;
 
 use crate::app::{
@@ -17,8 +13,8 @@ use crate::app::{
 };
 use crate::app_service::{
     delete_app, get_app_icon, get_update_notes, get_version_list, load_app, set_startup_overrides,
-    setup_app, setup_app_at_version, start_app, stop_app, update_app_preferences, update_to_version,
-    StartupOverrides, AUTO_START_CHECKED,
+    setup_app, setup_app_at_version, start_app, stop_app, update_app_preferences,
+    update_to_version, StartupOverrides, AUTO_START_CHECKED,
 };
 use crate::config_manager::{
     get_config_payload, init_config_manager, save_configuration, update_config_item,
@@ -27,6 +23,8 @@ use crate::utils::defender::add_defender_exclusion;
 use crate::utils::logger::LoggerBuilder;
 use crate::utils::window;
 use crate::utils::window::{on_window_event, send_notification_cmd};
+pub use pyappify_core::{emit_error, emit_info, emit_update_info};
+use pyappify_core::{git, pip_mirror};
 use std::{env, path::PathBuf};
 use tauri::Manager;
 use tracing::{error, info};
@@ -923,11 +921,34 @@ mod tests {
         for arguments in [
             vec!["pyappify", "--setup-version", "v1.0.0"],
             vec!["pyappify", "-c", "setup", "--setup-version", "v1.0.0"],
-            vec!["pyappify", "-c", "setup", "-p", "China", "--setup-version", ""],
-            vec!["pyappify", "-c", "setup", "-p", "China", "--setup-version", "main"],
             vec![
-                "pyappify", "-c", "setup", "-p", "China", "--setup-version", "v1.0.0",
-                "--update-to-version", "v2.0.0",
+                "pyappify",
+                "-c",
+                "setup",
+                "-p",
+                "China",
+                "--setup-version",
+                "",
+            ],
+            vec![
+                "pyappify",
+                "-c",
+                "setup",
+                "-p",
+                "China",
+                "--setup-version",
+                "main",
+            ],
+            vec![
+                "pyappify",
+                "-c",
+                "setup",
+                "-p",
+                "China",
+                "--setup-version",
+                "v1.0.0",
+                "--update-to-version",
+                "v2.0.0",
             ],
         ] {
             assert!(

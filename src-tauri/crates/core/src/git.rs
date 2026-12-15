@@ -1,6 +1,6 @@
 //git.rs
 use crate::changelog;
-use crate::utils::path::get_working_dir_for_repo;
+use crate::path::get_working_dir_for_repo;
 use crate::{app::App, emit_info, emit_update_info, submodule};
 use anyhow::{Context, Result};
 use dashmap::DashMap;
@@ -228,7 +228,11 @@ fn parse_version_tag(tag_name: &str) -> Option<VersionKey> {
         parts,
         rank,
         number,
-        word: if rank == OTHER_RANK { word } else { String::new() },
+        word: if rank == OTHER_RANK {
+            word
+        } else {
+            String::new()
+        },
     })
 }
 
@@ -473,7 +477,10 @@ fn sync_tags(
     progress_prefix: Option<&str>,
 ) -> Result<()> {
     if is_local_only(repo)? {
-        debug!("{} has no origin remote; using its local tags.", repo.path().display());
+        debug!(
+            "{} has no origin remote; using its local tags.",
+            repo.path().display()
+        );
         return Ok(());
     }
     let remote_tags = list_remote_tags(repo)?;
@@ -773,7 +780,11 @@ fn changelog_notes(
             changelog::notes_for_versions(localized, english, &versions)
         } else {
             if fallback.is_none() {
-                fallback = Some(commit_notes.take().map_or(Ok(Vec::new()), |notes| notes())?);
+                fallback = Some(
+                    commit_notes
+                        .take()
+                        .map_or(Ok(Vec::new()), |notes| notes())?,
+                );
             }
             fallback.clone().unwrap_or_default()
         };
@@ -817,9 +828,14 @@ fn update_notes(
     language: &str,
     tags_by_commit: &HashMap<Oid, Vec<String>>,
 ) -> Result<Vec<String>> {
-    notes_in_language(repo, target_oid, hidden_oid, language, tags_by_commit, || {
-        collect_commit_messages(repo, target_oid, hidden_oid)
-    })
+    notes_in_language(
+        repo,
+        target_oid,
+        hidden_oid,
+        language,
+        tags_by_commit,
+        || collect_commit_messages(repo, target_oid, hidden_oid),
+    )
     .map(|(notes, _)| notes)
 }
 
@@ -1107,9 +1123,8 @@ fn migrate_to_bare_layout(app_name: &str, repo_path: &Path) -> Result<()> {
     if moved_git_dir.is_dir() {
         if repo_path.exists() {
             if old_checkout.exists() {
-                fs::remove_dir_all(&old_checkout).with_context(|| {
-                    format!("Failed to remove {}", old_checkout.display())
-                })?;
+                fs::remove_dir_all(&old_checkout)
+                    .with_context(|| format!("Failed to remove {}", old_checkout.display()))?;
             }
             fs::rename(repo_path, &old_checkout).with_context(|| {
                 format!(
@@ -1234,7 +1249,6 @@ pub fn get_repository_origin_url(repo: &Repository) -> Result<Option<String>> {
     }
 }
 
-#[tauri::command]
 pub async fn get_tags_and_current_version(
     app_name: &str,
     repo_path: PathBuf,
@@ -1259,54 +1273,69 @@ pub async fn get_tags_and_current_version(
             )
         })?;
 
-        let sorted_tags = get_sorted_tags_by_time(&repo)?;
-
-        let head_ref = repo.head().context("Failed to get repo HEAD")?;
-        let head_oid = head_ref.target().context("HEAD has no target OID")?;
-
-        if sorted_tags.is_empty() {
-            emit_info!(
-                app_name_for_task,
-                "No version tags found. Listing the {} most recent commits as versions.",
-                RECENT_COMMIT_VERSIONS
-            );
-            if let Err(error) = fetch_default_branch(&repo, &app_name_for_task) {
-                warn!("Failed to fetch the default branch: {error:#}");
-            }
-            let commits = recent_commit_versions(&repo)?
-                .into_iter()
-                .map(|(version, _)| version)
-                .collect();
-            return Ok((commits, commit_version_name(head_oid)));
-        }
-
-        let mut current_version_tag: Option<String> = None;
-        for tag_name in &sorted_tags {
-            let tag_ref_name = format!("refs/tags/{}", tag_name);
-            if let Ok(reference) = repo.find_reference(&tag_ref_name) {
-                if let Ok(obj) = reference.peel(ObjectType::Commit) {
-                    if obj.id() == head_oid {
-                        current_version_tag = Some(tag_name.clone());
-                        break;
-                    }
-                } else if let Ok(obj) = reference.peel(ObjectType::Tag) {
-                    if let Some(annotated_tag) = obj.as_tag() {
-                        if annotated_tag.target_id() == head_oid {
-                            current_version_tag = Some(tag_name.clone());
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        let current_version = current_version_tag.unwrap_or_else(|| head_oid.to_string());
-
-        Ok((sorted_tags, current_version))
+        versions_at_head(&repo, &app_name_for_task, true)
     })
     .await
     .context("Task for get_tags_and_current_version panicked or was cancelled")??;
 
     Ok(result)
+}
+
+/// Read the result of a fresh clone without refetching tags that could have moved.
+pub fn local_versions(app_name: &str, repo_path: &Path) -> Result<(Vec<String>, String)> {
+    versions_at_head(&open_repository(repo_path)?, app_name, false)
+}
+
+fn versions_at_head(
+    repo: &Repository,
+    app_name: &str,
+    refresh_default_branch: bool,
+) -> Result<(Vec<String>, String)> {
+    let sorted_tags = get_sorted_tags_by_time(repo)?;
+
+    let head_ref = repo.head().context("Failed to get repo HEAD")?;
+    let head_oid = head_ref.target().context("HEAD has no target OID")?;
+
+    if sorted_tags.is_empty() {
+        emit_info!(
+            app_name,
+            "No version tags found. Listing the {} most recent commits as versions.",
+            RECENT_COMMIT_VERSIONS
+        );
+        if refresh_default_branch {
+            if let Err(error) = fetch_default_branch(repo, app_name) {
+                warn!("Failed to fetch the default branch: {error:#}");
+            }
+        }
+        let commits = recent_commit_versions(repo)?
+            .into_iter()
+            .map(|(version, _)| version)
+            .collect();
+        return Ok((commits, commit_version_name(head_oid)));
+    }
+
+    let mut current_version_tag: Option<String> = None;
+    for tag_name in &sorted_tags {
+        let tag_ref_name = format!("refs/tags/{}", tag_name);
+        if let Ok(reference) = repo.find_reference(&tag_ref_name) {
+            if let Ok(obj) = reference.peel(ObjectType::Commit) {
+                if obj.id() == head_oid {
+                    current_version_tag = Some(tag_name.clone());
+                    break;
+                }
+            } else if let Ok(obj) = reference.peel(ObjectType::Tag) {
+                if let Some(annotated_tag) = obj.as_tag() {
+                    if annotated_tag.target_id() == head_oid {
+                        current_version_tag = Some(tag_name.clone());
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    let current_version = current_version_tag.unwrap_or_else(|| head_oid.to_string());
+
+    Ok((sorted_tags, current_version))
 }
 
 fn format_bytes(bytes: usize) -> String {
@@ -1552,8 +1581,7 @@ pub async fn checkout_version_tag(
                         task_repo_path.display()
                     )
                 })?;
-            let commit_oid =
-                checkout_detached(&repo, &obj, &format!("commit {tag_to_checkout}"))?;
+            let commit_oid = checkout_detached(&repo, &obj, &format!("commit {tag_to_checkout}"))?;
             emit_info!(
                 app_name_for_task,
                 "Successfully checked out commit {} for repo {}.",
@@ -1962,12 +1990,20 @@ mod tests {
         assert_eq!(names[0], &head.to_string()[..7]);
 
         let history = build_version_history(&repo, 10, true, "en").unwrap();
-        let notes: Vec<Vec<String>> = history.iter().map(|entry| entry.update_note.clone()).collect();
-        assert_eq!(notes, [["Fourth"], ["Third"], ["Second"], ["First"]].map(|n| n.map(String::from).to_vec()));
+        let notes: Vec<Vec<String>> = history
+            .iter()
+            .map(|entry| entry.update_note.clone())
+            .collect();
+        assert_eq!(
+            notes,
+            [["Fourth"], ["Third"], ["Second"], ["First"]].map(|n| n.map(String::from).to_vec())
+        );
         assert_eq!(history[0].previous_version.as_deref(), Some(names[1]));
         drop(repo);
 
-        let oid = checkout_version_tag("test", &repo_path, names[2]).await.unwrap();
+        let oid = checkout_version_tag("test", &repo_path, names[2])
+            .await
+            .unwrap();
         assert_eq!(oid, versions[2].1);
 
         let available: Vec<String> = names.iter().map(|name| name.to_string()).collect();
@@ -2013,7 +2049,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(read(working.join("app.py")), "v1");
-        assert!(!repo_path.join("app.py").exists(), "repo keeps git data only");
+        assert!(
+            !repo_path.join("app.py").exists(),
+            "repo keeps git data only"
+        );
         assert!(!working.join(".git").exists());
 
         // Files the app creates, at the top level and in a tracked folder.
@@ -2027,7 +2066,10 @@ mod tests {
             .unwrap();
         assert_eq!(read(working.join("app.py")), "v2");
         assert_eq!(read(working.join("pkg/new.py")), "new");
-        assert!(!working.join("pkg/old.py").exists(), "removed files are deleted");
+        assert!(
+            !working.join("pkg/old.py").exists(),
+            "removed files are deleted"
+        );
         assert_eq!(read(working.join("settings.json")), "{}");
         assert_eq!(read(working.join("configs/user.json")), "{}");
         assert_eq!(read(working.join("pkg/cache.bin")), "cache");
@@ -2195,33 +2237,91 @@ mod tests {
     #[test]
     fn accepts_unconventional_version_tags_and_rejects_names_and_hashes() {
         for tag in [
-            "v1.2.3", "1.2.3", "V1.2.3", "v1.2", "1.2", "v1", "v1.2.3.4", "2026.11.17",
-            "v1.2.3-beta", "v1.2.3.rc.2", "v1.2.3-beta.2", "1.2.3b2", "1.2.3rc1", "1.2.3-RC1",
-            "1.2.3-preview", "1.2.3.dev4", "1.2.3_alpha_1", "1.2.3.post1", "1.2.3-hotfix",
-            "release-1.2.3", "app-v1.2.3", "app/v1.2.3-beta.1", "my_app_1.0", "app-v5",
+            "v1.2.3",
+            "1.2.3",
+            "V1.2.3",
+            "v1.2",
+            "1.2",
+            "v1",
+            "v1.2.3.4",
+            "2026.11.17",
+            "v1.2.3-beta",
+            "v1.2.3.rc.2",
+            "v1.2.3-beta.2",
+            "1.2.3b2",
+            "1.2.3rc1",
+            "1.2.3-RC1",
+            "1.2.3-preview",
+            "1.2.3.dev4",
+            "1.2.3_alpha_1",
+            "1.2.3.post1",
+            "1.2.3-hotfix",
+            "release-1.2.3",
+            "app-v1.2.3",
+            "app/v1.2.3-beta.1",
+            "my_app_1.0",
+            "app-v5",
         ] {
             assert!(is_version_tag(tag), "{tag}");
         }
         for tag in [
-            "", "latest", "main", "1", "2024", "1234567", "a1b2c3d", "1234e56",
-            "v1.2.3.4.5", "1.2.3-", "-1.2.3", "v", "release", "release-", "1..2", "build-5",
-            "pr/7", "local/feature",
+            "",
+            "latest",
+            "main",
+            "1",
+            "2024",
+            "1234567",
+            "a1b2c3d",
+            "1234e56",
+            "v1.2.3.4.5",
+            "1.2.3-",
+            "-1.2.3",
+            "v",
+            "release",
+            "release-",
+            "1..2",
+            "build-5",
+            "pr/7",
+            "local/feature",
         ] {
             assert!(!is_version_tag(tag), "{tag}");
         }
         let ascending = [
-            "v1.0.0", "v1.2", "1.2.0.1", "v1.2.3.dev1", "v1.2.3a1", "v1.2.3-alpha.2",
-            "v1.2.3-beta", "v1.2.3b1", "v1.2.3-beta.2", "v1.2.3-hotfix", "v1.2.3-preview",
-            "v1.2.3rc1", "v1.2.3", "v1.2.3.post1", "release-1.3", "app-v2",
+            "v1.0.0",
+            "v1.2",
+            "1.2.0.1",
+            "v1.2.3.dev1",
+            "v1.2.3a1",
+            "v1.2.3-alpha.2",
+            "v1.2.3-beta",
+            "v1.2.3b1",
+            "v1.2.3-beta.2",
+            "v1.2.3-hotfix",
+            "v1.2.3-preview",
+            "v1.2.3rc1",
+            "v1.2.3",
+            "v1.2.3.post1",
+            "release-1.3",
+            "app-v2",
         ];
         for pair in ascending.windows(2) {
-            assert_eq!(compare_version_tags(pair[0], pair[1]), Some(Ordering::Less), "{pair:?}");
+            assert_eq!(
+                compare_version_tags(pair[0], pair[1]),
+                Some(Ordering::Less),
+                "{pair:?}"
+            );
         }
         assert_eq!(compare_version_tags("v1.2", "1.2.0"), Some(Ordering::Equal));
         for tag in ["v1.2.3", "1.2", "release-1.2.3", "1.2.3.post1", "v1"] {
             assert!(is_release_version(tag), "{tag}");
         }
-        for tag in ["v1.2.3-beta", "1.2.3rc1", "1.2.3-hotfix", "1.2.3.dev1", "latest"] {
+        for tag in [
+            "v1.2.3-beta",
+            "1.2.3rc1",
+            "1.2.3-hotfix",
+            "1.2.3.dev1",
+            "latest",
+        ] {
             assert!(!is_release_version(tag), "{tag}");
         }
         assert_eq!(super::version_without_prefix("app/v1.3"), Some("1.3"));
@@ -2335,7 +2435,12 @@ mod tests {
         let source_path = root.join("source");
         let source = Repository::init(&source_path).unwrap();
         commit_and_tag(&source, &source_path, "v1.0.0", "stable dependencies");
-        commit_and_tag(&source, &source_path, "v1.1.0-beta.1", "minimal dependencies");
+        commit_and_tag(
+            &source,
+            &source_path,
+            "v1.1.0-beta.1",
+            "minimal dependencies",
+        );
         let checkout_path = root.join("checkout");
         let checkout = Repository::clone(source_path.to_str().unwrap(), &checkout_path).unwrap();
         drop(checkout);
@@ -2344,19 +2449,27 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(
-            std::fs::read_to_string(checkout_path.join("history.txt")).unwrap().trim(),
+            std::fs::read_to_string(checkout_path.join("history.txt"))
+                .unwrap()
+                .trim(),
             "v1.0.0"
         );
         checkout_version_tag("test", &checkout_path, "v1.1.0-beta.1")
             .await
             .unwrap();
         assert_eq!(
-            std::fs::read_to_string(checkout_path.join("history.txt")).unwrap().trim(),
+            std::fs::read_to_string(checkout_path.join("history.txt"))
+                .unwrap()
+                .trim(),
             "v1.1.0-beta.1"
         );
-        assert!(checkout_version_tag("test", &checkout_path, "v9.0.0").await.is_err());
+        assert!(checkout_version_tag("test", &checkout_path, "v9.0.0")
+            .await
+            .is_err());
         assert_eq!(
-            std::fs::read_to_string(checkout_path.join("history.txt")).unwrap().trim(),
+            std::fs::read_to_string(checkout_path.join("history.txt"))
+                .unwrap()
+                .trim(),
             "v1.1.0-beta.1"
         );
 

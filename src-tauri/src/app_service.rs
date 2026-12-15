@@ -615,11 +615,17 @@ async fn handle_available_update(app: &App, update_method: &str, latest_version:
 
     info!(
         "{}",
-        t!("message.new_version_update", version = latest_version.clone())
+        t!(
+            "message.new_version_update",
+            version = latest_version.clone()
+        )
     );
     send_notification(
         app.name.clone(),
-        t!("message.new_version_update", version = latest_version.clone()),
+        t!(
+            "message.new_version_update",
+            version = latest_version.clone()
+        ),
     );
     match update_to_version(&app.name, &latest_version).await {
         Ok(()) => {
@@ -2093,10 +2099,9 @@ mod tests {
         super::update_app_from_disk_at_version(Some("v1.0.0-beta.1"))
             .await
             .unwrap();
-        let saved: App = serde_json::from_str(
-            &std::fs::read_to_string(app_root.join("app.json")).unwrap(),
-        )
-        .unwrap();
+        let saved: App =
+            serde_json::from_str(&std::fs::read_to_string(app_root.join("app.json")).unwrap())
+                .unwrap();
         assert_eq!(saved.current_version.as_deref(), Some("v1.0.0-beta.1"));
         assert!(!super::get_app().await.unwrap().current_version_missing);
         assert!(super::update_app_from_disk_at_version(Some("v9.0.0"))

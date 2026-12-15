@@ -4,7 +4,7 @@ use crate::utils::error::Error;
 use crate::utils::path::{get_python_dir, get_python_exe, path_to_abs};
 use crate::utils::process::RemovePythonEnvsExt;
 use crate::{emit_error, emit_error_finish, emit_info, emit_success_finish, err};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use tokio::process::Command;
 use tracing::info;
@@ -49,43 +49,7 @@ async fn run_python_script_normal_internal(
     Ok(())
 }
 
-pub(crate) fn find_script_or_executable(
-    script: &str,
-    working_dir: &Path,
-    script_dir: &Path,
-) -> Result<PathBuf, Error> {
-    let script_in_cwd = working_dir.join(script);
-    if script_in_cwd.is_file() {
-        return Ok(script_in_cwd);
-    }
-
-    let script_in_venv_scripts = script_dir.join(script);
-    if script_in_venv_scripts.is_file() {
-        return Ok(script_in_venv_scripts);
-    }
-
-    let extensions = if cfg!(windows) {
-        vec![".exe", ".bat", ".cmd", ".ps1", ""]
-    } else {
-        vec!["", ".sh"]
-    };
-
-    if let Some(exec_path) = extensions
-        .iter()
-        .map(|ext| script_dir.join(format!("{}{}", script, ext)))
-        .find(|path| path.is_file())
-    {
-        return Ok(exec_path);
-    }
-
-    let err_msg = format!(
-        "Script '{}' not found in '{}' or as an executable in '{}'",
-        script,
-        working_dir.display(),
-        script_dir.display()
-    );
-    Err(err!(err_msg))
-}
+pub(crate) use pyappify_core::path::find_script_or_executable;
 
 pub async fn run_python_script(
     app_name: &str,
@@ -119,7 +83,7 @@ pub async fn run_python_script(
             Ok(result) => result,
             Err(e) => {
                 emit_error!(app_name, "{}", e);
-                return Err(e);
+                return Err(e.into());
             }
         };
 

@@ -1,5 +1,5 @@
 use crate::emit_info;
-use crate::utils::path::relative_path;
+use crate::path::relative_path;
 use anyhow::{Context, Result};
 use git2::{build::CheckoutBuilder, Repository, SubmoduleUpdateOptions};
 use std::fs;

@@ -7,6 +7,7 @@ use tracing::{debug, error, info};
 static GLOBAL_APP_HANDLE: OnceCell<AppHandle<Wry>> = OnceCell::new();
 
 pub fn init_app_handle(handle: AppHandle<Wry>) {
+    pyappify_core::progress::set_listener(emit_log_impl);
     if GLOBAL_APP_HANDLE.set(handle).is_err() {
         error!("Global AppHandle was already initialized. This call was ignored.");
     }
@@ -101,36 +102,6 @@ pub(crate) fn emit_finish_impl(app_name: String, is_error: bool) {
     );
     let status = if is_error { "FAILED" } else { "COMPLETED" };
     println!("FINISHED [{}]: Process {}.", app_name, status);
-}
-
-#[macro_export]
-macro_rules! emit_info {
-    ($app_name:expr, $fmt:literal $(, $($args:tt)*)?) => {
-        $crate::emitter::emit_log_impl($app_name.to_string(), &::std::format!($fmt $(, $($args)*)?), false, false);
-    };
-    ($app_name:expr, $message:expr) => {
-        $crate::emitter::emit_log_impl($app_name.to_string(), &::std::format!("{}", $message), false, false);
-    };
-}
-
-#[macro_export]
-macro_rules! emit_error {
-    ($app_name:expr, $fmt:literal $(, $($args:tt)*)?) => {
-        $crate::emitter::emit_log_impl($app_name.to_string(), &::std::format!($fmt $(, $($args)*)?), false, true);
-    };
-    ($app_name:expr, $message:expr) => {
-        $crate::emitter::emit_log_impl($app_name.to_string(), &::std::format!("{}", $message), false, true);
-    };
-}
-
-#[macro_export]
-macro_rules! emit_update_info {
-    ($app_name:expr, $fmt:literal $(, $($args:tt)*)?) => {
-        $crate::emitter::emit_log_impl($app_name.to_string(), &::std::format!($fmt $(, $($args)*)?), true, false);
-    };
-    ($app_name:expr, $message:expr) => {
-        $crate::emitter::emit_log_impl($app_name.to_string(), &::std::format!("{}", $message), true, false);
-    };
 }
 
 #[macro_export]
