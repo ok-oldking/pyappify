@@ -1,6 +1,10 @@
 const UAC: bool = false;
 
 fn main() {
+    // Keep the PE timestamps and CodeView identifier stable for incremental ZIP updates.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/Brepro");
+    }
     if UAC {
         build_uac()
     } else {
