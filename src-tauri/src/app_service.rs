@@ -10,7 +10,7 @@ use crate::utils::error::Error;
 use crate::utils::file::delete_dir_if_exist;
 use crate::utils::locale::get_locale;
 use crate::utils::path::{get_app_base_path, get_app_working_dir_path, get_python_dir};
-use crate::utils::window::{send_notification, update_app_shortcuts};
+use crate::utils::window::{send_notification, update_start_menu_shortcuts};
 use crate::{
     app::{
         get_app_config_json_path, load_app_config_from_json, read_embedded_app,
@@ -1754,7 +1754,7 @@ pub async fn start_app(app_handle: AppHandle, app_name: String) -> Result<(), Er
     if check_running_on_start(&app_name).await? {
         emit_info!(
             app_name,
-            "App startup confirmed. Creating or updating Windows shortcuts..."
+            "App startup confirmed. Updating Start menu shortcuts..."
         );
         let icon_path = resolve_app_shortcut_icon_path(&app_name, &app_snapshot.icon).await;
         if icon_path.is_none() {
@@ -1779,7 +1779,7 @@ pub async fn start_app(app_handle: AppHandle, app_name: String) -> Result<(), Er
             icon_path,
             profile_to_run_with.is_admin()
         );
-        if let Err(error) = update_app_shortcuts(
+        if let Err(error) = update_start_menu_shortcuts(
             app_handle,
             app_name.clone(),
             shortcut_target,
@@ -1787,24 +1787,15 @@ pub async fn start_app(app_handle: AppHandle, app_name: String) -> Result<(), Er
             working_dir,
             icon_path,
             profile_to_run_with.is_admin(),
-        )
-        .await
-        {
-            emit_error!(
-                app_name,
-                "Failed to create or update Windows shortcuts: {}",
-                error
-            );
+        ) {
+            emit_error!(app_name, "Failed to update Start menu shortcuts: {}", error);
             return Err(error);
         }
-        emit_info!(
-            app_name,
-            "Windows app shortcuts were created or updated successfully."
-        );
+        emit_info!(app_name, "Start menu shortcuts updated successfully.");
     } else {
         emit_info!(
             app_name,
-            "Skipping shortcut creation because the app process was not detected after startup."
+            "Skipping Start menu shortcuts because the app process was not detected after startup."
         );
     }
     Ok(())

@@ -180,7 +180,7 @@ fn write_app_shortcut(
 }
 
 #[cfg(windows)]
-pub async fn update_app_shortcuts(
+pub fn update_start_menu_shortcuts(
     app_handle: AppHandle,
     app_name: String,
     target_path: PathBuf,
@@ -189,9 +189,10 @@ pub async fn update_app_shortcuts(
     icon_path: Option<PathBuf>,
     run_as_admin: bool,
 ) -> Result<(), Error> {
-    let shortcut_dir = get_start_dir(app_handle.clone());
+    // Setup owns desktop shortcuts. Launching the app must respect edits and deletions.
+    let shortcut_dir = get_start_dir(app_handle);
     info!(
-        "Updating Windows shortcuts for app '{}' in '{}'.",
+        "Updating Start menu shortcuts for app '{}' in '{}'.",
         app_name,
         shortcut_dir.display()
     );
@@ -206,12 +207,11 @@ pub async fn update_app_shortcuts(
     }
 
     let shortcut_name = shortcut_display_name(&app_name, run_as_admin);
-    let shortcut_filename = format!("{}.lnk", shortcut_name);
-    let shortcut_path = shortcut_dir.join(&shortcut_filename);
+    let shortcut_path = shortcut_dir.join(format!("{shortcut_name}.lnk"));
     write_app_shortcut(
         &shortcut_path,
         &target_path,
-        arguments.clone(),
+        arguments,
         &working_dir,
         &shortcut_name,
         icon_path.as_deref(),
@@ -232,51 +232,11 @@ pub async fn update_app_shortcuts(
         &launcher_name,
         None,
         false,
-    )?;
-
-    let desktop_dir = match app_handle.path().desktop_dir() {
-        Ok(path) => path,
-        Err(error) => {
-            error!("Failed to resolve the Desktop directory: {}", error);
-            return Err(anyhow::Error::from(error).into());
-        }
-    };
-    let desktop_shortcut = desktop_dir.join(shortcut_filename);
-    if desktop_shortcut.exists() {
-        write_app_shortcut(
-            &desktop_shortcut,
-            &target_path,
-            arguments,
-            &working_dir,
-            &shortcut_name,
-            icon_path.as_deref(),
-            run_as_admin,
-        )?;
-        let desktop_launcher_shortcut = desktop_dir.join(format!("{}.lnk", launcher_name));
-        write_app_shortcut(
-            &desktop_launcher_shortcut,
-            &launcher_target,
-            None,
-            launcher_working_dir,
-            &launcher_name,
-            None,
-            false,
-        )?;
-    } else {
-        info!(
-            "No existing Desktop shortcut at '{}'; nothing to update.",
-            desktop_shortcut.display()
-        );
-    }
-    info!(
-        "Finished updating Windows shortcuts for app '{}'.",
-        app_name
-    );
-    Ok(())
+    )
 }
 
 #[cfg(not(windows))]
-pub async fn update_app_shortcuts(
+pub fn update_start_menu_shortcuts(
     _app_handle: AppHandle,
     _app_name: String,
     _target_path: PathBuf,
