@@ -90,6 +90,16 @@ fn show_window(window: WebviewWindow) {
     window.set_focus().unwrap();
 }
 
+const ADMIN_SHORTCUT_SUFFIX: &str = " (Admin)";
+
+fn shortcut_display_name(app_name: &str, run_as_admin: bool) -> String {
+    if run_as_admin && !app_name.ends_with(ADMIN_SHORTCUT_SUFFIX) {
+        format!("{}{}", app_name, ADMIN_SHORTCUT_SUFFIX)
+    } else {
+        app_name.to_string()
+    }
+}
+
 fn build_app_shortcut(
     target_path: &Path,
     arguments: Option<String>,
@@ -98,7 +108,7 @@ fn build_app_shortcut(
     icon_path: Option<&Path>,
     run_as_admin: bool,
 ) -> Result<shortcuts_rs::ShellLink, shortcuts_rs::MSLinkError> {
-    let name = Some(app_name.to_string());
+    let name = Some(shortcut_display_name(app_name, run_as_admin));
     let icon_location = icon_path.map(|path| path.to_string_lossy().into_owned());
     let mut link = shortcuts_rs::ShellLink::new(
         target_path,
@@ -195,14 +205,15 @@ pub async fn update_app_shortcuts(
         return Err(error.into());
     }
 
-    let shortcut_filename = format!("{}.lnk", app_name);
+    let shortcut_name = shortcut_display_name(&app_name, run_as_admin);
+    let shortcut_filename = format!("{}.lnk", shortcut_name);
     let shortcut_path = shortcut_dir.join(&shortcut_filename);
     write_app_shortcut(
         &shortcut_path,
         &target_path,
         arguments.clone(),
         &working_dir,
-        &app_name,
+        &shortcut_name,
         icon_path.as_deref(),
         run_as_admin,
     )?;
@@ -237,7 +248,7 @@ pub async fn update_app_shortcuts(
             &target_path,
             arguments,
             &working_dir,
-            &app_name,
+            &shortcut_name,
             icon_path.as_deref(),
             run_as_admin,
         )?;
@@ -279,8 +290,18 @@ pub async fn update_app_shortcuts(
 
 #[cfg(test)]
 mod tests {
-    use super::build_app_shortcut;
+    use super::{build_app_shortcut, shortcut_display_name};
     use shortcuts_rs::LinkFlags;
+
+    #[test]
+    fn shortcut_display_name_adds_admin_postfix_for_uac() {
+        assert_eq!(shortcut_display_name("Sample", false), "Sample");
+        assert_eq!(shortcut_display_name("Sample", true), "Sample (Admin)");
+        assert_eq!(
+            shortcut_display_name("Sample (Admin)", true),
+            "Sample (Admin)"
+        );
+    }
 
     #[test]
     fn app_shortcut_starts_python_directly_and_uses_its_icon() {
@@ -302,7 +323,7 @@ mod tests {
             Some(r#""C:\Sample App\main.py""#)
         );
         assert_eq!(shortcut.working_dir().as_deref(), working_dir.to_str());
-        assert_eq!(shortcut.name().as_deref(), Some("Sample"));
+        assert_eq!(shortcut.name().as_deref(), Some("Sample (Admin)"));
         assert_eq!(shortcut.icon_location().as_deref(), icon_path.to_str());
         let flags = shortcut.header().link_flags();
         assert!(flags.contains(LinkFlags::HAS_ARGUMENTS));
