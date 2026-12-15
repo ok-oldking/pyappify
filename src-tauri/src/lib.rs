@@ -4,6 +4,8 @@ mod app_service;
 mod config_manager;
 mod emitter;
 mod execute_python;
+#[cfg(windows)]
+mod portable;
 mod python_env;
 mod runas;
 mod utils;
@@ -520,6 +522,10 @@ async fn show_main_window(window: tauri::Window) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub async fn run() {
+    #[cfg(windows)]
+    if portable::try_launch() {
+        return;
+    }
     let command_line_args = env::args().collect::<Vec<_>>();
     let command_line_options = match parse_command_line(&command_line_args) {
         Ok(options) => options,
