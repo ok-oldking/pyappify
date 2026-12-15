@@ -43,5 +43,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -B src-tauri/crates/core/tests/test_pip_cleanup.py
       - run: cargo build --locked --manifest-path src-tauri/Cargo.toml -p pyappify-builder
       - run: python src-tauri/crates/builder/tests/smoke.py src-tauri/target/debug/pyappify-builder.exe

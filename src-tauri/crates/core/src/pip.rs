@@ -5,10 +5,12 @@ use crate::{
     pip_mirror,
     process::RemovePythonEnvsExt,
 };
-use anyhow::{anyhow, Error};
+use anyhow::{anyhow, Context, Error};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::{fs, io};
+use tokio::io::AsyncWriteExt;
 use walkdir::WalkDir;
 
 pub const PIP_UPDATE_NEEDED_MARKER: &str = ".pip_update_needed.tmp";
@@ -17,6 +19,41 @@ pub const PIP_UPDATE_NEEDED_MARKER: &str = ".pip_update_needed.tmp";
 pub struct PipOptions {
     pub cache_dir: Option<PathBuf>,
     pub index_url: Option<String>,
+}
+
+/// Compare the installed profile's manifests only after the replacement wheels
+/// are present. Send the manifests over stdin, including long lock files.
+pub async fn cleanup_removed_requirements(
+    app_name: &str,
+    previous: &str,
+    current: &str,
+) -> Result<(), Error> {
+    let mut cmd = new_cmd(get_python_exe(app_name, false));
+    cmd.clear_python_envs();
+    let mut child = cmd
+        .args(["-I", "-B", "-c", include_str!("pip_cleanup.py")])
+        .arg(get_python_dir(app_name))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("Failed to start dependency cleanup")?;
+    let mut stdin = child.stdin.take().context("Missing cleanup input pipe")?;
+    let input = serde_json::to_vec(&(previous, current))?;
+    let write = async move { stdin.write_all(&input).await };
+    let (written, output) = tokio::join!(write, child.wait_with_output());
+    let output = output?;
+    anyhow::ensure!(
+        output.status.success(),
+        "Dependency cleanup failed: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    written?;
+    let message = String::from_utf8_lossy(&output.stdout);
+    if !message.trim().is_empty() {
+        emit_info!(app_name, "{}", message.trim());
+    }
+    Ok(())
 }
 
 pub async fn install_requirements(

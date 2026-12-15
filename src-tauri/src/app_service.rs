@@ -1359,20 +1359,39 @@ async fn update_to_version_inner(app_name: &str, version: &str) -> Result<(), Er
     }
     debug!("Updated working dir for app {}", app_name);
 
-    let (new_requirements_spec, new_pip_args) = {
+    let (new_requirements_spec, new_pip_args, same_profile) = {
         let temp_app = read_working_dir_app_config(app_name);
         // Compare against the same profile the app is installed with, so a
         // non-default profile keeps its own requirements across updates.
         match temp_app.get_profile(&current_profile_name) {
-            Some(p) => (p.requirements.clone(), p.pip_args.clone()),
-            None => (String::new(), String::new()),
+            Some(p) => (
+                p.requirements.clone(),
+                p.pip_args.clone(),
+                p.name == current_profile_name,
+            ),
+            None => (String::new(), String::new(), false),
         }
     };
     let new_content = get_relevant_content(&new_requirements_spec, &working_dir_path);
 
     let spec_changed = old_requirements_spec != new_requirements_spec;
     let content_changed = old_content != new_content;
-    let needs_pip_sync = !new_requirements_spec.is_empty() && (spec_changed || content_changed);
+    // An explicitly cleared requirements field removes the last dependencies.
+    // A missing file, fallback profile or pyproject is not an empty manifest.
+    let cleanup = if same_profile && old_requirements_spec.ends_with(".txt") {
+        let current = if new_requirements_spec.is_empty() {
+            Some("")
+        } else if new_requirements_spec.ends_with(".txt") {
+            new_content.as_deref()
+        } else {
+            None
+        };
+        old_content.as_deref().zip(current)
+    } else {
+        None
+    };
+    let needs_pip_sync = (spec_changed || content_changed)
+        && (!new_requirements_spec.is_empty() || cleanup.is_some());
 
     if needs_pip_sync {
         if spec_changed {
@@ -1394,14 +1413,23 @@ async fn update_to_version_inner(app_name: &str, version: &str) -> Result<(), Er
                 file_type
             );
         }
-        if let Err(pip_error) = python_env::install_requirements(
-            app_name,
-            &new_requirements_spec,
-            &working_dir_path,
-            &new_pip_args,
-        )
-        .await
-        {
+        let sync_result: Result<(), Error> = async {
+            if !new_requirements_spec.is_empty() {
+                python_env::install_requirements(
+                    app_name,
+                    &new_requirements_spec,
+                    &working_dir_path,
+                    &new_pip_args,
+                )
+                .await?;
+            }
+            if let Some((before, after)) = cleanup {
+                pyappify_core::pip::cleanup_removed_requirements(app_name, before, after).await?;
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(pip_error) = sync_result {
             if let Some(previous_version) = previous_version.as_deref() {
                 info!(
                     "Pip sync failed while updating {} to {}. Attempting rollback to {}.",

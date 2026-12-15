@@ -43,6 +43,17 @@ profiles:
 `pip_args: "--no-deps"` when packages listed in the requirements file should be
 installed without their dependencies.
 
+When a managed Git update changes a profile's requirements file, PyAppify
+installs the new dependencies first. It then removes distributions dropped
+from the previous file, preserving packages still required by installed
+dependencies and files shared with replacement wheels. For example, a switch
+from `opencv-python` to `ok-opencv-minimal` keeps the replacement's `cv2` files.
+
+Cleanup compares directly listed requirements in flat `.txt` files. It skips
+pruning for project installs such as `.[dev]`, nested requirements, unsupported
+pip directives, or incomplete file inventories. Unrelated packages and the
+bundled pip, setuptools and wheel tools are preserved.
+
 3. You can test the launcher by double-clicking the pyappify.exe and install python with the GUI. You can then package the files for offline or online distribution.
 
 * pyappify.yml (Required, You project config.)
