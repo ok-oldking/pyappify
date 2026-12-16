@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import sysconfig
 from importlib import metadata
@@ -72,6 +73,8 @@ def exclusive_files(installed, removed, roots):
 
 def remove_files(files, prefix, roots):
     # Stage files on the same volume so a locked DLL can be rolled back.
+    for stale in prefix.glob(".prune-*"):
+        shutil.rmtree(stale, ignore_errors=True)  # left by an earlier run that could not delete
     tmp = Path(mkdtemp(dir=prefix, prefix=".prune-"))
     moved = []
     try:
@@ -86,11 +89,31 @@ def remove_files(files, prefix, roots):
         tmp.rmdir()
         print(f"Skipping dependency cleanup: {error}")
         return False
+    # Every file is out of the environment now. One that is still mapped (a DLL that was
+    # renamed while loaded) cannot be deleted yet: the next cleanup removes the folder.
     for _, saved in moved:
-        saved.unlink()
-    tmp.rmdir()
-    for directory in {path.parent for path in files}:
-        while directory not in roots:
+        try:
+            saved.unlink()
+        except OSError:
+            pass
+    try:
+        tmp.rmdir()
+    except OSError:
+        pass
+    directories = {path.parent for path in files}
+    for path in files:
+        if path.suffix == ".py":
+            # Bytecode next to a removed module keeps an otherwise empty package importable
+            # as a namespace package. RECORD does not always list it.
+            cache = path.parent / "__pycache__"
+            for compiled in cache.glob(f"{path.stem}.*.pyc"):
+                try:
+                    compiled.unlink()
+                except OSError:
+                    pass
+            directories.add(cache)
+    for directory in sorted(directories, key=lambda d: len(d.parts), reverse=True):
+        while directory not in roots and any(root in directory.parents for root in roots):
             try:
                 directory.rmdir()
             except OSError:

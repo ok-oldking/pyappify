@@ -1423,12 +1423,23 @@ async fn update_to_version_inner(app_name: &str, version: &str) -> Result<(), Er
                 )
                 .await?;
             }
-            if let Some((before, after)) = cleanup {
-                pyappify_core::pip::cleanup_removed_requirements(app_name, before, after).await?;
-            }
             Ok(())
         }
         .await;
+        // Pruning is optional: the new version runs with obsolete packages left in place,
+        // so a cleanup failure must not roll back an update that installed correctly.
+        if sync_result.is_ok() {
+            if let Some((before, after)) = cleanup {
+                if let Err(error) =
+                    pyappify_core::pip::cleanup_removed_requirements(app_name, before, after).await
+                {
+                    emit_error!(
+                        app_name,
+                        "Could not remove obsolete dependencies: {error:#}"
+                    );
+                }
+            }
+        }
         if let Err(pip_error) = sync_result {
             if let Some(previous_version) = previous_version.as_deref() {
                 info!(

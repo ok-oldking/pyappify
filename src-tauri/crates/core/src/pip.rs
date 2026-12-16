@@ -38,6 +38,7 @@ pub async fn cleanup_removed_requirements(
         .stderr(Stdio::piped())
         .spawn()
         .context("Failed to start dependency cleanup")?;
+    crate::platform::stop_with_launcher(&child);
     let mut stdin = child.stdin.take().context("Missing cleanup input pipe")?;
     let input = serde_json::to_vec(&(previous, current))?;
     let write = async move { stdin.write_all(&input).await };

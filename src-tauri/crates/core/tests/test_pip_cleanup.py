@@ -104,6 +104,27 @@ class CleanupTests(unittest.TestCase):
         self.assertTrue((self.site / "two.dll").exists())
         self.assertFalse(list(self.prefix.glob(".prune-*")))
 
+    def test_undeletable_staged_file_still_removes_package(self):
+        info = self.install("old", ["old/core.dll", "old/__init__.py"])
+        cache = self.site / "old/__pycache__"
+        cache.mkdir()
+        (cache / "__init__.cpython-312.pyc").write_text("bytecode")
+        original = Path.unlink
+
+        def mapped(path, *args, **kwargs):
+            if path.parent.name.startswith(".prune-") and path.name == "0":
+                raise PermissionError("mapped DLL")
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, "unlink", mapped):
+            self.sync("old", "")
+        self.assertFalse(info.exists())
+        self.assertFalse((self.site / "old").exists(), "bytecode must not keep a namespace package")
+        self.assertEqual(len(list(self.prefix.glob(".prune-*"))), 1)
+        self.install("later")
+        self.sync("later", "")
+        self.assertFalse(list(self.prefix.glob(".prune-*")))
+
 
 if __name__ == "__main__":
     unittest.main()

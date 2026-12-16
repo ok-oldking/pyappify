@@ -13,17 +13,18 @@ pub async fn run_command_and_stream_output(
     app_name: &str,
     command_description: &str,
 ) -> Result<ExitStatus, Error> {
-    run_command(command, app_name, command_description, None).await
+    run_command(command, app_name, command_description, None, false).await
 }
 
 /// Like `run_command_and_stream_output`, also appending stdout and stderr to `output`.
+/// For setup steps (pip): the command stops when the launcher exits.
 pub async fn run_command_and_capture_output(
     command: Command,
     app_name: &str,
     command_description: &str,
     output: Arc<Mutex<String>>,
 ) -> Result<ExitStatus, Error> {
-    run_command(command, app_name, command_description, Some(output)).await
+    run_command(command, app_name, command_description, Some(output), true).await
 }
 
 async fn run_command(
@@ -31,6 +32,7 @@ async fn run_command(
     app_name: &str,
     command_description: &str,
     output: Option<Arc<Mutex<String>>>,
+    stop_with_launcher: bool,
 ) -> Result<ExitStatus, Error> {
     emit_info!(app_name, "executing command: '{}'", command_description);
 
@@ -45,6 +47,9 @@ async fn run_command(
         anyhow!(msg)
     })?;
 
+    if stop_with_launcher {
+        crate::platform::stop_with_launcher(&child);
+    }
     let child_pid = child
         .id()
         .map(|id| id.to_string())
