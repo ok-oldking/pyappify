@@ -3296,7 +3296,7 @@ dependencies = [
 
 [[package]]
 name = "pyappify-builder"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "flate2",
@@ -3315,7 +3315,7 @@ dependencies = [
 
 [[package]]
 name = "pyappify-core"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "chrono",
