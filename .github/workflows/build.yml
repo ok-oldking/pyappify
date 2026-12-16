@@ -60,9 +60,15 @@ jobs:
       - name: build-tauri
         run: pnpm tauri build
 
+      - name: Build standalone profile builder
+        run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml -p pyappify-builder
+
       - name: Update Release Assets
         uses: softprops/action-gh-release@v2.0.5
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
-          files: pyappify_dist/*
+          fail_on_unmatched_files: true
+          files: |
+            src-tauri/target/release/pyappify-builder.exe
+            src-tauri/target/release/bundle/nsis/*.exe
         if: matrix.platform == 'windows-latest'
